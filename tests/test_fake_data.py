@@ -9,16 +9,25 @@ import sys
 import tempfile
 import unittest
 
+from api.lib import db
+
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "bin" / "fake-data.py"
 
 
 class FakeDataScriptTests(unittest.TestCase):
+    #
+    # Create an isolated database fixture and register temporary-directory cleanup.
+    #
     def setUp(self) -> None:
         self.temp_dir = tempfile.TemporaryDirectory()
         self.database_path = Path(self.temp_dir.name) / "db.sqlite"
         self.saved_path = Path(f"{self.database_path}-saved")
+        db._initialize_database(self.database_path)
+        #
+        # Keep the fixture connection open for the database operation and close it afterward.
+        #
         with closing(sqlite3.connect(self.database_path)) as connection, connection:
             connection.execute("CREATE TABLE original (value TEXT)")
             connection.execute("INSERT INTO original VALUES ('preserved')")
@@ -44,6 +53,49 @@ class FakeDataScriptTests(unittest.TestCase):
         self.assertIn("-g, --generate", result.stdout)
         self.assertIn("-r, --restore", result.stdout)
         self.assertFalse(self.saved_path.exists())
+        with closing(sqlite3.connect(self.database_path)) as connection:
+            self.assertEqual(
+                connection.execute("SELECT value FROM original").fetchone()[0],
+                "preserved",
+            )
+
+    #
+    # Verify generation under a write lock preserves original data and removes the saved copy.
+    #
+    def test_busy_database_rejects_generation_without_losing_original(self) -> None:
+        #
+        # Keep the fixture connection open for the database operation and close it afterward.
+        #
+        with closing(sqlite3.connect(self.database_path)) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "-g"],
+                cwd=ROOT, env=self.environment, capture_output=True, text=True,
+                timeout=20,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(
+                connection.execute("SELECT value FROM original").fetchone()[0],
+                "preserved",
+            )
+            connection.rollback()
+        self.assertFalse(self.saved_path.exists())
+
+    #
+    # Verify invalid saved data preserves both the live database and saved bytes.
+    #
+    def test_invalid_saved_database_preserves_current_and_saved_files(self) -> None:
+        self.saved_path.write_bytes(b"invalid sqlite")
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "-r"],
+            cwd=ROOT, env=self.environment, capture_output=True, text=True,
+            timeout=20,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.saved_path.read_bytes(), b"invalid sqlite")
+        #
+        # Keep the fixture connection open for the database operation and close it afterward.
+        #
         with closing(sqlite3.connect(self.database_path)) as connection:
             self.assertEqual(
                 connection.execute("SELECT value FROM original").fetchone()[0],
@@ -110,6 +162,81 @@ class FakeDataScriptTests(unittest.TestCase):
                 connection.execute("SELECT value FROM original").fetchone()[0],
                 "preserved",
             )
+
+    def test_repeated_generation_preserves_original(self) -> None:
+        self.run_script("-g", "--hours", "1")
+        saved_bytes = self.saved_path.read_bytes()
+        result = self.run_script("-g", "--hours", "2")
+        self.assertIn("Original database preserved", result.stdout)
+        self.assertEqual(self.saved_path.read_bytes(), saved_bytes)
+        with closing(sqlite3.connect(self.database_path)) as connection:
+            self.assertEqual(
+                connection.execute("SELECT COUNT(*) FROM main_records").fetchone()[0],
+                25,
+            )
+        self.run_script("-r")
+        with closing(sqlite3.connect(self.database_path)) as connection:
+            self.assertEqual(
+                connection.execute("SELECT value FROM original").fetchone()[0],
+                "preserved",
+            )
+
+    def test_busy_database_rejects_regeneration_and_preserves_backup(self) -> None:
+        self.run_script("-g", "--hours", "1")
+        saved_bytes = self.saved_path.read_bytes()
+        with closing(sqlite3.connect(self.database_path)) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "-g", "--hours", "2"],
+                cwd=ROOT, env=self.environment, capture_output=True, text=True,
+                timeout=20,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(
+                connection.execute("SELECT COUNT(*) FROM main_records").fetchone()[0],
+                13,
+            )
+            connection.rollback()
+        self.assertEqual(self.saved_path.read_bytes(), saved_bytes)
+
+    def test_custom_durations(self) -> None:
+        for option, value, hours in [("--hours", "6", 6), ("--days", "2", 48)]:
+            with self.subTest(option=option):
+                self.run_script("-g", option, value)
+                with closing(sqlite3.connect(self.database_path)) as connection:
+                    count, earliest, latest = connection.execute(
+                        "SELECT COUNT(*), MIN(timestamp), MAX(timestamp) FROM main_records"
+                    ).fetchone()
+                self.assertEqual(count, hours * 12 + 1)
+                self.assertEqual(
+                    (datetime.fromisoformat(latest) - datetime.fromisoformat(earliest)).total_seconds(),
+                    hours * 3600,
+                )
+                self.run_script("-r")
+
+    def test_invalid_durations_leave_database_unchanged(self) -> None:
+        cases = [
+            ("-g", "--hours", "0"),
+            ("-g", "--days", "-1"),
+            ("-g", "--hours", "1.5"),
+            ("-g", "--days", "invalid"),
+            ("-g", "--hours", "1", "--days", "1"),
+            ("--hours", "1"),
+            ("-r", "--days", "1"),
+        ]
+        for arguments in cases:
+            with self.subTest(arguments=arguments):
+                result = subprocess.run(
+                    [sys.executable, str(SCRIPT), *arguments],
+                    cwd=ROOT, env=self.environment, capture_output=True, text=True,
+                )
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertFalse(self.saved_path.exists())
+                with closing(sqlite3.connect(self.database_path)) as connection:
+                    self.assertEqual(
+                        connection.execute("SELECT value FROM original").fetchone()[0],
+                        "preserved",
+                    )
 
 
 if __name__ == "__main__":

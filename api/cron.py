@@ -12,9 +12,8 @@ logger = logging.getLogger(__name__)
 def main():
 
     #
-    # Grab our table client, dates, and stats.
+    # Grab collection time and stats.
     #
-    table = db.get_table("main")
     dates = db.get_dates()
     stats, url = peco.get_stats()
 
@@ -34,34 +33,23 @@ def main():
     data["customers_active_percent"] = pct_active
 
     #
-    # Grab our most recent record, and if the time of the result from PECO matches, 
-    # don't enter this since it would just be a duplicate.
+    # Persist the normalized status and raw response as one transaction, using
+    # the same collection timestamp for both records.
     #
-    recent = db.get_latest_item(table)
-
-    if recent is not None and recent.get("PecoDateTime") == data["PecoDateTime"]:
+    saved = db.save_reading(
+        data, {"url": url, "stats": stats}, dates["timestamp"]
+    )
+    #
+    # Stop quietly when the latest stored status has the same PECO timestamp.
+    #
+    if not saved:
         logger.info(
             "PecoDateTime of %s matches. This result is not new, stopping now.",
-            recent["PecoDateTime"],
+            data["PecoDateTime"],
         )
         return None
 
     logger.info(f"Got result from PECO: {data}")
-
-    #
-    # Finally, write the latest status record.
-    #
-    db.put_item(table, data, dates["timestamp"])
-
-    #
-    # Before we wrap up, let's write the raw stats to our archive table.
-    #
-    table = db.get_table("archive")
-    data = {}
-    data["url"] = url
-    data["stats"] = stats
-
-    db.put_item(table, data, dates["timestamp"])
 
 
 if __name__ == "__main__":

@@ -34,3 +34,6 @@ env
 db.sqlite
 db.sqlite.backup* 
 db.sqlite.restore*
+db.sqlite-shm
+db.sqlite-wal
+db.sqlite-saved

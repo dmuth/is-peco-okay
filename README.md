@@ -6,6 +6,17 @@ View on the web at [https://www.IsPecoOkay.com/](https://www.ispecookay.com/).
 
 ## Development
 
+### Prerequisites
+
+Make sure Hugo and Sass are installed:
+
+``` bash
+brew tap dart-lang/dart
+brew trust dart-lang/dart
+brew install sass/sass/sass
+brew install hugo
+```
+
 ### Setup
 
 The default development interpreter is Python 3.14, selected by `.python-version`.
@@ -26,6 +37,14 @@ uv run python -m unittest discover -s tests -v
 ### Actual Development
 
 ``` bash
+# Set up our Env
+cp env.sample env
+vim env
+
+#
+# Optionally restore the database if you were working on it before
+#
+PECO_BACKUPS_S3_PREFIX=s3://dmuth-peco/prod ./bin/restore-db.sh 
 
 # Build the website, then run FastAPI.  The site and API share port 8000.
 ./bin/build-site.sh && ./bin/app-run.sh
@@ -49,10 +68,43 @@ The SQLite database stores each record's UTC collection time in a `timestamp`
 column and assigns an auto-incrementing `id`. Main status records also store
 PECO's reading time in an indexed `reading_timestamp` column. History windows
 and trend baselines use that reading time. The purge command retains main status
-records for eight days (providing headroom for a seven-day view) and raw archive
-records for 365 days.
+records for 31 days (providing headroom for a 30-day view) and raw archive
+records for 365 days. Configure these periods with `PECO_DB_MAIN_DAYS`
+(default 31) and `PECO_DB_ARCHIVE_DAYS` (default 365).
+The collector checks the latest status and saves its status/archive pair in one
+SQLite write transaction. If either insert fails, both roll back so the next
+collection can retry. A reading is skipped only when its `PecoDateTime` string
+exactly matches the latest saved status; historical deduplication and repair of
+previously missing archive records are not performed.
+
 The database schema is created on first run and is not upgraded in place; when
 changing the schema before deployment, start with a fresh database.
+
+### History and Trends
+
+`api/lib/history.py` assembles recent readings, current status, trend baselines,
+and debug metadata. The route in `api/peco.py` validates request parameters and
+translates unavailable history into the existing HTTP error responses.
+History windows use PECO reading time; trend baselines are selected independently
+of the displayed window. Existing baseline tolerances and status thresholds are
+kept together in the history module. A missing baseline omits that trend.
+
+### History Range Selector
+
+A labeled native dropdown below the history section offers 3, 6, 12, and 24
+hours, and 3, 7, 14, and 30 days on both mobile and desktop. Selecting a range
+navigates immediately using the existing `?hours=` URLs; the default remains
+three hours. The control displays the selected range, including custom hour
+values from existing URLs. The frontend and API allow windows up to 30 days.
+
+Main-table retention defaults to 31 days, providing a day of headroom for the
+longest view. Longer views preserve every reading without aggregation, which
+could hide brief outage spikes. In practice, readings arrive about ten minutes
+apart, giving roughly 4,320 readings in a 30-day window.
+
+When fewer days of history are available than requested, the view shows the
+available readings within the selected window without a coverage message or
+archive backfill. The selected range continues to show the requested duration.
 
 ### Previewing with Fake Data
 
@@ -63,8 +115,23 @@ replace the database with 10 days of randomized sample readings, run:
 uv run python bin/fake-data.py -g
 ```
 
-This renames the current database to `db.sqlite-saved` (or appends `-saved` to
-the configured `SQLITE_DATABASE_PATH`) before generating the sample database.
+Generation defaults to 10 days. Specify a positive whole number of hours or days
+with `--hours` or `--days` (these options cannot be combined):
+
+```bash
+uv run python bin/fake-data.py -g --hours 6
+uv run python bin/fake-data.py -g --days 3
+```
+
+Readings are spaced five minutes apart and include both ends of the requested period.
+
+Stop the application and collector before generating or restoring fake data.
+Replacement requires exclusive database access; detected SQLite contention causes
+the command to fail. An idle open connection cannot always be detected, so the
+stopped-process requirement is mandatory.
+
+This snapshots the current database to `db.sqlite-saved` (or appends `-saved` to
+the configured `SQLITE_DATABASE_PATH`) before installing the staged sample database.
 Each reading changes by no more than 10 outages and 100 customers affected
 compared with the previous reading.
 Restore the original database with:
@@ -75,8 +142,9 @@ uv run python bin/fake-data.py -r
 
 The long options `--generate` and `--restore` are also available. Run the
 application with the same `SQLITE_DATABASE_PATH` setting used for generating
-or restoring data. The generate command refuses to overwrite an existing saved
-database.
+or restoring data. Run `-g` again to replace the current fake dataset, optionally
+with a different duration. Repeated generation preserves the existing saved
+original; `-r` still restores the database from before the first generation.
 
 ### Working with Web Content
 
@@ -129,6 +197,16 @@ Additionally, the container contains a copy of `bin/cron.sh` which is run in the
 - Backs up the database to S3, every 5 minutes
 
 The reason for the frequent backups is so that if the container is killed and a new one is started, it will pull down the latest backup and no outage data will be missed.
+Backups use SQLite's online backup mechanism before gzip compression, including
+committed WAL records while the application remains running. Backup, startup
+restore, and fake-data replacement share `api/lib/sqlite_lifecycle.py`.
+Restore accepts only `db-YYYYMMDDTHHMMSS.gz` objects directly under the configured
+S3 prefix, ordered by filename. Snapshots must pass SQLite integrity checks and
+contain the expected outage tables and columns; incompatible schemas are rejected,
+not migrated. A failed download, validation, or replacement preserves the existing
+database and returns failure. Stop the application and collector before manually
+running `bin/restore-db.sh`; startup restore already precedes both processes.
+
 After a backup uploads successfully, older backups are pruned so that only the
 final backup from each previous UTC day is retained. Only the 10 most recent
 backups from the current UTC day are kept; change `BACKUPS_TO_KEEP_TODAY` near
