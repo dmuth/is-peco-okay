@@ -1,7 +1,9 @@
+import importlib
 import json
 import os
 from contextlib import closing
 from datetime import datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 import sqlite3
 import tempfile
@@ -23,6 +25,25 @@ class DatabaseConfigurationTests(unittest.TestCase):
                 RuntimeError, "SQLITE_DATABASE_PATH must be set"
             ):
                 db.get_table("main")
+
+    def test_retention_periods_use_environment_values_and_defaults(self) -> None:
+        try:
+            with patch.dict(os.environ):
+                os.environ.pop("PECO_DB_MAIN_DAYS", None)
+                os.environ.pop("PECO_DB_ARCHIVE_DAYS", None)
+                importlib.reload(db)
+                self.assertEqual(db.PECO_DB_MAIN_DAYS, 31)
+                self.assertEqual(db.PECO_DB_ARCHIVE_DAYS, 365)
+
+            with patch.dict(
+                os.environ,
+                {"PECO_DB_MAIN_DAYS": "3", "PECO_DB_ARCHIVE_DAYS": "90"},
+            ):
+                importlib.reload(db)
+                self.assertEqual(db.PECO_DB_MAIN_DAYS, 3)
+                self.assertEqual(db.PECO_DB_ARCHIVE_DAYS, 90)
+        finally:
+            importlib.reload(db)
 
 
 class DatabaseSchemaTests(unittest.TestCase):
@@ -92,6 +113,50 @@ class DatabaseSchemaTests(unittest.TestCase):
                     ).fetchall(),
                     [(1,), (2,)],
                 )
+
+    def test_decimal_conversion_uses_integral_value_not_exponent(self) -> None:
+        table = db.get_table("archive")
+        db.put_item(
+            table,
+            {
+                "scientific": Decimal("1E+3"),
+                "scaled_integral": Decimal("1.0"),
+                "fractional": Decimal("1.25"),
+            },
+            "2026-11-04 12:00:00",
+        )
+
+        with closing(sqlite3.connect(self.database_path)) as connection, connection:
+            serialized = json.loads(
+                connection.execute("SELECT data FROM archive_records").fetchone()[0]
+            )
+
+        self.assertIs(type(serialized["scientific"]), int)
+        self.assertIs(type(serialized["scaled_integral"]), int)
+        self.assertIs(type(serialized["fractional"]), float)
+        self.assertEqual(
+            serialized,
+            {
+                "scientific": 1000,
+                "scaled_integral": 1,
+                "fractional": 1.25,
+            },
+        )
+
+        converted = db.convert_decimals_to_ints(
+            {
+                "scientific": Decimal("1E+3"),
+                "scaled_integral": Decimal("1.0"),
+                "fractional": Decimal("1.25"),
+            }
+        )
+        self.assertIs(type(converted["scientific"]), int)
+        self.assertIs(type(converted["scaled_integral"]), int)
+        self.assertIs(type(converted["fractional"]), float)
+        self.assertEqual(
+            converted,
+            {"scientific": 1000, "scaled_integral": 1, "fractional": 1.25},
+        )
 
     def test_latest_item_uses_collection_timestamp(self) -> None:
         table = db.get_table("main")
@@ -283,23 +348,25 @@ class DatabaseSchemaTests(unittest.TestCase):
             self.fail(f"Expected an error response, got {result}")
         self.assertEqual(result.status_code, 422)
 
-    def test_recent_duration_parser_enforces_one_to_seven_days(self) -> None:
-        self.assertEqual(api_peco.parse_args_recent("604800"), 604800)
-        for value in ("0", "604801", "invalid"):
+    def test_recent_duration_parser_enforces_one_second_to_thirty_days(self) -> None:
+        for seconds in (1, 604800, 1209600, 2592000):
+            with self.subTest(seconds=seconds):
+                self.assertEqual(api_peco.parse_args_recent(str(seconds)), seconds)
+        for value in ("0", "2592001", "invalid"):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 api_peco.parse_args_recent(value)
 
-    def test_purge_applies_eight_day_status_and_one_year_archive_retention(self) -> None:
+    def test_purge_applies_thirty_one_day_status_and_one_year_archive_retention(self) -> None:
         table = db.get_table("main")
         archive_table = db.get_table("archive")
         now = datetime.now(pytz.utc)
-        old_collection_time = db._format_timestamp(now - timedelta(days=9))
-        recent_collection_time = db._format_timestamp(now - timedelta(days=7))
+        old_collection_time = db._format_timestamp(now - timedelta(days=32))
+        recent_collection_time = db._format_timestamp(now - timedelta(days=30))
         db.put_item(
             table,
             {
                 "customers": 10,
-                "PecoDateTime": (now - timedelta(days=9)).isoformat(),
+                "PecoDateTime": (now - timedelta(days=32)).isoformat(),
             },
             old_collection_time,
         )
@@ -307,7 +374,7 @@ class DatabaseSchemaTests(unittest.TestCase):
             table,
             {
                 "customers": 11,
-                "PecoDateTime": (now - timedelta(days=7)).isoformat(),
+                "PecoDateTime": (now - timedelta(days=30)).isoformat(),
             },
             recent_collection_time,
         )

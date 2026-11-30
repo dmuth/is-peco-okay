@@ -218,8 +218,8 @@ function getNumHours() {
 
         if (hours < 3) {
             hours = 3;
-        } else if (hours > 168) {
-            hours = 168;
+        } else if (hours > 720) {
+            hours = 720;
         } else if (isNaN(hours)) {
             hours = 3;
         }
@@ -229,3 +229,29 @@ function getNumHours() {
     return(hours);
 
 } // End of getNumHours()
+
+
+/**
+* Reflect the requested range and navigate immediately when it changes.
+*/
+function initializeTimeRange() {
+
+    const select = document.getElementById("peco-time-range");
+    if (!select) {
+        return;
+    }
+
+    const hours = getNumHours();
+    // Existing shared URLs may request hours between the preset ranges.
+    if (!Array.from(select.options).some(option => option.value === String(hours))) {
+        select.add(new Option(`Last ${hours} hours`, String(hours)));
+    }
+    select.value = String(hours);
+
+    select.addEventListener("change", () => {
+        const url = new URL(window.location.href);
+        url.searchParams.set("hours", select.value);
+        window.location.assign(url.href);
+    });
+
+} // End of initializeTimeRange()

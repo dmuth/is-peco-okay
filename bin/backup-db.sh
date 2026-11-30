@@ -18,8 +18,10 @@ if [[ "${1:-}" == "--dry-run" ]]; then
     DRY_RUN=true
 fi
 
-# Change to the root directory of the app
-pushd $(dirname $0)/.. > /dev/null
+#
+# Resolve application-relative paths from the repository root.
+#
+pushd "$(dirname "$0")/.." > /dev/null
 
 function now_ms() {
     python3 -c 'import time; print(time.monotonic_ns() // 1_000_000)'
@@ -135,28 +137,44 @@ then
     set +a
 fi
 
+#
+# Reject incomplete configuration before creating or transferring backup files.
+#
 if [[ -z "${SQLITE_DATABASE_PATH:-}" || "${PECO_BACKUPS_S3_PREFIX:-}" != s3://* ]]; then
     echo "# Backup requires SQLITE_DATABASE_PATH and an S3 PECO_BACKUPS_S3_PREFIX." >&2
+    exit 1
 
 else
+    #
+    # Name this run in UTC for retention and restore ordering.
+    #
     BACKUP_FILENAME="db-$(date -u +%Y%m%dT%H%M%S).gz"
     BACKUP_PATH="./${BACKUP_FILENAME}"
     BACKUP_DESTINATION="${PECO_BACKUPS_S3_PREFIX%/}/${BACKUP_FILENAME}"
 
+    #
+    # Preview snapshot creation and retention without uploading a new artifact.
+    #
     if [[ "$DRY_RUN" == true ]]; then
-        echo "# Dry run: would gzip ${SQLITE_DATABASE_PATH} to ${BACKUP_PATH}"
+        echo "# Dry run: would snapshot and gzip ${SQLITE_DATABASE_PATH} to ${BACKUP_PATH}"
         echo "# Dry run: would upload ${BACKUP_PATH} to ${BACKUP_DESTINATION}"
         prune_old_backups "$BACKUP_FILENAME"
     else
         echo "# Gzipping database..."
         START_MS=$(now_ms)
-        if gzip -c "$SQLITE_DATABASE_PATH" > "$BACKUP_PATH"; then
+        #
+        # Capture committed WAL through SQLite before compressing and uploading the snapshot.
+        #
+        if uv run python -m api.lib.sqlite_lifecycle backup "$SQLITE_DATABASE_PATH" "$BACKUP_PATH"; then
             TOTAL_MS=$(( $(now_ms) - START_MS ))
             TOTAL_SEC=$(printf '%d.%03d' "$((TOTAL_MS / 1000))" "$((TOTAL_MS % 1000))")
             echo "# Gzipped database size: $(wc -c < "$BACKUP_PATH") bytes in ${TOTAL_SEC} sec"
 
             echo "# Uploading backup to ${BACKUP_DESTINATION}..."
             START_MS=$(now_ms)
+            #
+            # Prune remote backups only after this snapshot has uploaded successfully.
+            #
             if aws s3 cp "$BACKUP_PATH" "$BACKUP_DESTINATION"; then
                 TOTAL_MS=$(( $(now_ms) - START_MS ))
                 TOTAL_SEC=$(printf '%d.%03d' "$((TOTAL_MS / 1000))" "$((TOTAL_MS % 1000))")
@@ -164,11 +182,18 @@ else
                 rm "$BACKUP_PATH"
                 prune_old_backups "$BACKUP_FILENAME"
             else
+                #
+                # Retain the complete local snapshot for recovery after an upload failure.
+                #
                 echo "# Backup upload failed; local backup retained at ${BACKUP_PATH}." >&2
+                exit 1
             fi
         else
+            #
+            # Propagate snapshot failure without reporting backup success.
+            #
             echo "# Backup compression failed." >&2
-            rm -f "$BACKUP_PATH"
+            exit 1
         fi
     fi
 fi

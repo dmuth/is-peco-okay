@@ -90,6 +90,8 @@ function formatTime(datetime) {
 //
 window.setTimeout(() => window.location.reload(), 5 * 60 * 1000);
 
+initializeTimeRange();
+
 fetchCurrent().then(result => {
     // Do nothing here.  All the work is in the function. :-)
 

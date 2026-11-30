@@ -206,4 +206,19 @@ footer {
     height: 50px;
 }
 
+.peco-time-range {
+    clear: both;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .5em;
+    margin: 1em 0;
+
+    select {
+        font: inherit;
+        min-height: 44px;
+        max-width: 100%;
+        padding: .5em;
+    }
+}
 
