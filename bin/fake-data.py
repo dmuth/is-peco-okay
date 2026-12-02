@@ -25,21 +25,28 @@ def _database_paths() -> tuple[Path, Path]:
     return database_path, Path(f"{database_path}-saved")
 
 
-def _create_fake_database(database_path: Path, hours: int) -> int:
+def _create_fake_database(
+    database_path: Path, hours: int, skipped_readings: tuple[int, int],
+) -> int:
     from api.lib import db
 
     db.get_table("main")
     db.get_table("archive")
 
-    sample_count = hours * 12 + 1
+    sample_count = hours * 6 + 1
+    skipped, actual = skipped_readings
     end_time = datetime.now(timezone.utc).replace(second=0, microsecond=0)
     customers = 2_000_000
     outages = random.randint(10, 100)
     customers_outages = random.randint(100, 25_000)
     records = []
     for index in range(sample_count):
-        reading_time = end_time - timedelta(minutes=5 * (sample_count - index - 1))
-        if index:
+        # Anchor skip/keep cycles at the newest slot, while inserting oldest first.
+        slots_back = sample_count - index - 1
+        if slots_back % (skipped + actual) < skipped:
+            continue
+        reading_time = end_time - timedelta(minutes=10 * slots_back)
+        if records:
             outages = min(100, max(10, outages + random.randint(-10, 10)))
             customers_outages = min(
                 25_000,
@@ -71,13 +78,15 @@ def _create_fake_database(database_path: Path, hours: int) -> int:
                 """,
                 records,
             )
-    return sample_count
+    return len(records)
 
 
 #
 # Stage sample data, save the original snapshot, and install the replacement offline.
 #
-def _generate(database_path: Path, saved_path: Path, hours: int) -> None:
+def _generate(
+    database_path: Path, saved_path: Path, hours: int, skipped_readings: tuple[int, int],
+) -> None:
     #
     # Require the source database to exist before attempting replacement.
     #
@@ -102,7 +111,7 @@ def _generate(database_path: Path, saved_path: Path, hours: int) -> None:
         # Restore the configured live path even when sample generation fails.
         #
         try:
-            count = _create_fake_database(staged, hours)
+            count = _create_fake_database(staged, hours, skipped_readings)
         finally:
             #
             # Restore the live database setting before taking its snapshot.
@@ -156,6 +165,20 @@ def _positive_integer(value: str) -> int:
     return number
 
 
+def _skipped_readings(value: str) -> tuple[int, int]:
+    try:
+        skipped, actual = (int(part) for part in value.split(","))
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            "must be X,Y with X >= 0 skipped readings and Y >= 1 actual readings"
+        ) from None
+    if skipped < 0 or actual < 1:
+        raise argparse.ArgumentTypeError(
+            "must be X,Y with X >= 0 skipped readings and Y >= 1 actual readings"
+        )
+    return skipped, actual
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_mutually_exclusive_group()
@@ -178,9 +201,24 @@ def main() -> None:
     duration.add_argument(
         "--days", type=_positive_integer, help="days of fake data to generate",
     )
+    parser.add_argument(
+        "--skipped-readings", type=_skipped_readings, metavar="X,Y",
+        help="repeat X skipped, Y actual 10-minute slots backward from now (requires --generate)",
+    )
     args = parser.parse_args()
     if (args.hours is not None or args.days is not None) and not args.generate:
         parser.error("--hours and --days require --generate")
+
+    if args.skipped_readings is not None and not args.generate:
+        parser.error("--skipped-readings requires --generate")
+
+    if args.generate:
+        hours = args.hours if args.hours is not None else (args.days or 10) * 24
+        skipped_readings = args.skipped_readings or (0, 1)
+        if skipped_readings[0] >= hours * 6 + 1:
+            parser.error(
+                "--skipped-readings leaves no readings; generate a longer duration or skip fewer slots"
+            )
 
     if not args.generate and not args.restore:
         parser.print_help()
@@ -188,8 +226,7 @@ def main() -> None:
 
     database_path, saved_path = _database_paths()
     if args.generate:
-        hours = args.hours if args.hours is not None else (args.days or 10) * 24
-        _generate(database_path, saved_path, hours)
+        _generate(database_path, saved_path, hours, skipped_readings)
     else:
         _restore(database_path, saved_path)
 

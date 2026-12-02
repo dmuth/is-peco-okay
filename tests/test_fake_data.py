@@ -1,7 +1,7 @@
 import json
 import os
 from contextlib import closing
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -106,7 +106,7 @@ class FakeDataScriptTests(unittest.TestCase):
         result = self.run_script("-g")
 
         self.assertTrue(self.saved_path.exists())
-        self.assertIn("2881 fake records", result.stdout)
+        self.assertIn("1441 fake records", result.stdout)
         with closing(sqlite3.connect(self.database_path)) as connection:
             count, earliest, latest = connection.execute(
                 """
@@ -114,7 +114,7 @@ class FakeDataScriptTests(unittest.TestCase):
                 FROM main_records
                 """
             ).fetchone()
-            self.assertEqual(count, 2881)
+            self.assertEqual(count, 1441)
             self.assertEqual(
                 connection.execute(
                     "SELECT COUNT(*) FROM archive_records"
@@ -172,7 +172,7 @@ class FakeDataScriptTests(unittest.TestCase):
         with closing(sqlite3.connect(self.database_path)) as connection:
             self.assertEqual(
                 connection.execute("SELECT COUNT(*) FROM main_records").fetchone()[0],
-                25,
+                13,
             )
         self.run_script("-r")
         with closing(sqlite3.connect(self.database_path)) as connection:
@@ -194,7 +194,7 @@ class FakeDataScriptTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(
                 connection.execute("SELECT COUNT(*) FROM main_records").fetchone()[0],
-                13,
+                7,
             )
             connection.rollback()
         self.assertEqual(self.saved_path.read_bytes(), saved_bytes)
@@ -207,12 +207,84 @@ class FakeDataScriptTests(unittest.TestCase):
                     count, earliest, latest = connection.execute(
                         "SELECT COUNT(*), MIN(timestamp), MAX(timestamp) FROM main_records"
                     ).fetchone()
-                self.assertEqual(count, hours * 12 + 1)
+                self.assertEqual(count, hours * 6 + 1)
                 self.assertEqual(
                     (datetime.fromisoformat(latest) - datetime.fromisoformat(earliest)).total_seconds(),
                     hours * 3600,
                 )
                 self.run_script("-r")
+
+    def test_skipped_readings_repeat_backward_from_now(self) -> None:
+        cases = (
+            (0, 10, list(range(37))),
+            (2, 2, [2, 3, 6, 7, 10, 11, 14, 15, 18, 19, 22, 23, 26, 27, 30, 31, 34, 35]),
+            (19, 100, list(range(19, 37))),
+            (36, 1, [36]),
+        )
+        for skipped, actual, retained_slots in cases:
+            with self.subTest(skipped=skipped, actual=actual):
+                before = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+                result = self.run_script(
+                    "-g", "--hours", "6", "--skipped-readings", f"{skipped},{actual}",
+                )
+                after = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+                with closing(sqlite3.connect(self.database_path)) as connection:
+                    rows = connection.execute(
+                        "SELECT data FROM main_records ORDER BY reading_timestamp DESC"
+                    ).fetchall()
+                    self.assertEqual(connection.execute(
+                        "SELECT COUNT(*) FROM archive_records"
+                    ).fetchone()[0], 0)
+                samples = [json.loads(row[0]) for row in rows]
+                times = [datetime.fromisoformat(sample["PecoDateTime"].replace("Z", "+00:00"))
+                         for sample in samples]
+                # Recover the anchored endpoint from the first retained slot.
+                end = times[0] + timedelta(minutes=10 * skipped)
+                self.assertLessEqual(before, end)
+                self.assertLessEqual(end, after)
+                expected = [end - timedelta(minutes=10 * slot) for slot in retained_slots]
+                self.assertEqual(times, expected)
+                self.assertIn(f"{len(expected)} fake records", result.stdout)
+                for previous, current in zip(samples, samples[1:]):
+                    self.assertLessEqual(abs(current["outages"] - previous["outages"]), 10)
+                    self.assertLessEqual(
+                        abs(current["customers_outages"] - previous["customers_outages"]), 100,
+                    )
+                if skipped == 19:
+                    self.assertTrue(all(time < end - timedelta(hours=3) for time in times))
+                self.run_script("-r")
+
+    def test_invalid_patterns_preserve_database_and_existing_backup(self) -> None:
+        for saved in (False, True):
+            if saved:
+                self.run_script("-g", "--hours", "1")
+            original = self.database_path.read_bytes()
+            backup = self.saved_path.read_bytes() if saved else None
+            for arguments in (
+                ("-g", "--hours", "1", "--skipped-readings", "7,1"),
+                ("-g", "--skipped-readings", "1"),
+                ("-g", "--skipped-readings", "1,2,3"),
+                ("-g", "--skipped-readings", "1.5,2"),
+                ("-g", "--skipped-readings=-1,2"),
+                ("-g", "--skipped-readings", "1,0"),
+                ("-g", "--skipped-readings", "1,-2"),
+                ("-g", "--skipped-readings", "x,y"),
+                ("--skipped-readings", "0,1"),
+                ("-r", "--skipped-readings", "0,1"),
+            ):
+                with self.subTest(saved=saved, arguments=arguments):
+                    result = subprocess.run(
+                        [sys.executable, str(SCRIPT), *arguments], cwd=ROOT,
+                        env=self.environment, capture_output=True, text=True,
+                    )
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertEqual(self.database_path.read_bytes(), original)
+                    if saved:
+                        self.assertEqual(self.saved_path.read_bytes(), backup)
+                    else:
+                        self.assertFalse(self.saved_path.exists())
+                    if "7,1" in arguments:
+                        self.assertIn("leaves no readings", result.stderr)
 
     def test_invalid_durations_leave_database_unchanged(self) -> None:
         cases = [

@@ -197,6 +197,54 @@ class HistoryTests(unittest.TestCase):
                 self.assertEqual(result.status_code, 500)
                 self.assertEqual(result.body.decode(), expected)
 
+    def test_staleness_beyond_window_returns_context_without_writing_records(self) -> None:
+        """Keep an entirely stale three-hour view available without synthetic readings."""
+        self.add(-5 * 3600, 30)
+        latest = self.add(-4 * 3600, 20)
+        # A later collection of an older reading must not override reading-time order.
+        self.add(-6 * 3600, 40)
+        with closing(sqlite3.connect(self.path)) as connection:
+            before = connection.execute("SELECT * FROM main_records").fetchall()
+        result = peco.get_status_recent(str(3 * 3600))
+        self.assertIsInstance(result, dict)
+        self.assertEqual(result["recent"], [])
+        self.assertEqual(result["current"]["PecoDateTime"], latest["PecoDateTime"])
+        self.assertEqual(result["current"]["customers_outages"], 20)
+        self.assertEqual(result["current"]["status"], "green")
+        self.assertEqual(result["window"]["previous"]["PecoDateTime"], latest["PecoDateTime"])
+        end_ms = db.parse_timestamp_microseconds(self.now.isoformat()) // 1000
+        self.assertEqual(result["window"]["start"], end_ms - 3 * 3600 * 1000)
+        self.assertEqual(result["window"]["end"], end_ms)
+        self.assertEqual(result["debug"], {"len": 0, "start": None, "end": None})
+        with closing(sqlite3.connect(self.path)) as connection:
+            self.assertEqual(connection.execute("SELECT * FROM main_records").fetchall(), before)
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM archive_records").fetchone()[0], 0)
+
+    def test_recovery_returns_pre_window_reading_separately(self) -> None:
+        """Expose the predecessor for a gap spanning the visible window's left edge."""
+        self.add(-5 * 3600, 30)
+        previous = self.add(-4 * 3600, 20)
+        self.add(-10 * 60, 10)
+        result = peco.get_status_recent(str(3 * 3600))
+        self.assertEqual(len(result["recent"]), 1)
+        self.assertEqual(result["current"]["customers_outages"], 10)
+        self.assertEqual(result["window"]["previous"]["PecoDateTime"], previous["PecoDateTime"])
+
+    def test_window_start_is_inclusive_and_predecessor_is_strict(self) -> None:
+        """Do not duplicate a boundary reading in the predecessor context."""
+        self.add(-10801, 30)
+        self.add(-10801, 25)
+        self.add(-10800, 20)
+        self.add(0, 10)
+        result = history.get_recent(10800)
+        self.assertEqual([row["customers_outages"] for row in result["recent"]], [10, 20])
+        self.assertEqual(result["window"]["previous"]["customers_outages"], 25)
+
+    def test_first_reading_has_no_predecessor_context(self) -> None:
+        """Do not invent a predecessor when retained history begins within the window."""
+        self.add(-600, 20)
+        self.assertIsNone(history.get_recent(10800)["window"]["previous"])
+
     def test_route_preserves_input_errors(self) -> None:
         """Keep retired and invalid query parameters as HTTP validation failures."""
         #

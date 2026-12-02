@@ -46,7 +46,11 @@ static site generator.
 
 The backend is a Python application built with FastAPI. It stores outage history and raw
 source data in a local SQLite database. Hugo generates the static site, and FastAPI serves
-those files alongside the API.
+those files alongside the API. 
+
+The database is backed up to S3 regularly, and the Entrypoint 
+in the container restores the database from its most recent backup, such that deploying a new
+container does not cause any data loss.
 
 It was previously built with Serverless, but I ran into one too many frustrations with it, and
 felt that Dockerizing the site would allow me to work on it more effectively.
@@ -69,12 +73,6 @@ Because if I wanted to mess with individual pixels I'd go back to the 3rd Grade,
 at lunch while eating hamburger hash with a spork.
 
 ...or you could just let me use Chart.js like an adult.
-
-
-## How is the website served?
-
-Hugo generates the HTML pages, and FastAPI serves the generated files. The API and website
-share the same host, so the page can request outage data using relative URLs.
 
 
 ## Is PECO Aware of this website?

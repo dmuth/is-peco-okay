@@ -28,7 +28,7 @@ function fetchCurrent() {
         // Sort the elements in ascending order by time and update our graph.
         //
         data["recent"].reverse();
-        updateGraph(data["recent"]);
+        updateGraph(data["recent"], data["window"]);
 
         // Tell our caller to move onto the next function.
         resolve();

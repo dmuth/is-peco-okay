@@ -89,6 +89,21 @@ History windows use PECO reading time; trend baselines are selected independentl
 of the displayed window. Existing baseline tolerances and status thresholds are
 kept together in the history module. A missing baseline omits that trend.
 
+The history response includes `window.start` and `window.end` as Unix milliseconds,
+plus `window.previous`, the last retained reading strictly before the window (or
+`null`). That predecessor is context only; `recent` contains only readings inside
+the window. When all readings are older than the window, the response still supplies
+`current`, with an empty `recent` and null debug start/end timestamps. A database
+with no usable current reading still produces an error.
+
+The chart spaces readings by elapsed time and breaks both lines across gaps over
+20 minutes. Gray shading labeled “No fresh data” runs from the last reading plus
+20 minutes to recovery or the window's end, clipped to the selected window.
+Pre-window context preserves leading gaps and entirely stale views. Missing points
+exist only in browser memory; no placeholder database records are written.
+
+Run the chart regression tests with `node --test tests/test_graph.cjs`.
+
 ### History Range Selector
 
 A labeled native dropdown below the history section offers 3, 6, 12, and 24
@@ -123,7 +138,24 @@ uv run python bin/fake-data.py -g --hours 6
 uv run python bin/fake-data.py -g --days 3
 ```
 
-Readings are spaced five minutes apart and include both ends of the requested period.
+Readings use ten-minute slots, including both ends of the requested period.
+To generate gaps, use `--skipped-readings X,Y`: starting at the newest slot,
+skip X slots, keep Y slots, and repeat backward through the requested duration.
+X must be zero or greater; Y must be at least one. The option requires `--generate`.
+
+For a six-hour dataset with the entire last three hours empty:
+
+```bash
+uv run python bin/fake-data.py -g --hours 6 --skipped-readings 19,100
+```
+
+The newest retained reading is 190 minutes old. Skipping 18 slots instead would
+leave a reading exactly at the three-hour boundary. To alternate six missing slots
+with three retained readings, use `--skipped-readings 6,3`. Use `0,1` (or omit the
+option) for uninterrupted readings. Skipped slots create no database records and
+leave the existing random value generation between retained readings unchanged.
+A pattern that leaves no readings is rejected before touching the database;
+generate a longer duration or skip fewer slots.
 
 Stop the application and collector before generating or restoring fake data.
 Replacement requires exclusive database access; detected SQLite contention causes

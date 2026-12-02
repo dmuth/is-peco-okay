@@ -381,6 +381,29 @@ def get_items_for_duration(
     return [_decode_row(row) for row in rows]
 
 
+def get_item_before_reading_time(
+    table: SQLiteTable,
+    timestamp_us: int,
+) -> dict | None:
+    """Return the last reading strictly before a window's inclusive start."""
+
+    if table.name != "main":
+        raise ValueError("Reading-time lookup is only supported for the main table")
+
+    with _connection(table) as connection:
+        row = connection.execute(
+            """
+            SELECT timestamp, data FROM main_records
+            WHERE reading_timestamp < ?
+            ORDER BY reading_timestamp DESC, id DESC
+            LIMIT 1
+            """,
+            (timestamp_us,),
+        ).fetchone()
+
+    return _decode_row(row) if row is not None else None
+
+
 def get_item_near_reading_time(
     table: SQLiteTable,
     target_timestamp_us: int,
