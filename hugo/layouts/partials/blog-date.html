@@ -1,0 +1,5 @@
+<p class="blog-date">
+  {{ $eastern := time.In "America/New_York" .Date }}
+  <time datetime="{{ $eastern.Format "2006-01-02T15:04:05Z07:00" }}">{{ $eastern.Format "January 2, 2006 at 15:04" }} Eastern Time</time>
+  {{ if .Draft }}<span>(Draft)</span>{{ end }}
+</p>

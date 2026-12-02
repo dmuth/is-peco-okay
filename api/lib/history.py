@@ -21,10 +21,10 @@ class HistoryUnavailable(Exception):
 
 
 def get_recent(duration_seconds: int) -> dict:
-    """Return current status, recent readings, trends, and collection-time metadata.
+    """Return current status, recent readings, trends, and chart window context.
 
     Read SQLite using the current UTC clock and a positive duration in seconds.
-    Raise HistoryUnavailable for empty history or an unusable first record;
+    Raise HistoryUnavailable when no current reading exists or it is unusable;
     storage failures and invalid durations propagate to the caller.
     """
     #
@@ -33,24 +33,20 @@ def get_recent(duration_seconds: int) -> dict:
     #
     table = db.get_table("main")
     dates = db.get_dates()
-    items = db.get_items_for_duration(table, int(dates["timestamp_us"]), duration_seconds)
+    end_us = int(dates["timestamp_us"])
+    items = db.get_items_for_duration(table, end_us, duration_seconds)
+    start_us = end_us - duration_seconds * 1_000_000
+    previous = db.get_item_before_reading_time(table, start_us)
     #
-    # Preserve the existing unavailable-history message for an empty result.
+    # An empty visible window can still have a stale current reading. Keep that
+    # reading outside recent so the chart never draws it as a new observation.
     #
-    if type(items) is not list or not items:
-        print(f"ERROR: Bad repsonse: {items}")
+    current = items[0] if items else previous
+    if current is None:
         raise HistoryUnavailable("Did not find any results from our database query.")
-    #
-    # A malformed first record cannot supply the current status.
-    #
-    if type(items[0]) is not dict:
-        print(f"ERROR: Bad item: {items[0]}")
+    if type(current) is not dict:
         raise HistoryUnavailable("Item is not a dictonary.")
-    #
-    # Reject a legacy current record rather than silently presenting an older one.
-    #
-    if "raw" in items[0]:
-        print("ERROR: First row has 'raw' key, which means it is in the old style and not usable.  Bailing out!")
+    if "raw" in current:
         raise HistoryUnavailable(
             "First result was in old format and is unusable. Wait for cron to run."
         )
@@ -67,16 +63,24 @@ def get_recent(duration_seconds: int) -> dict:
     # Query order makes the newest reading current. Preserve its shared position
     # in recent, including its status color, and retain collection-time debug fields.
     #
-    current = stats[0]
+    current = stats[0] if stats else db.convert_decimals_to_ints(current)
     current["status"] = _current_status(int(current["customers_outages"]))
     return {
         "current": current,
         "recent": stats,
         "trends": _get_trends(table, current),
+        "window": {
+            "start": start_us // 1000,
+            "end": end_us // 1000,
+            "previous": (
+                db.convert_decimals_to_ints(previous)
+                if previous is not None and "raw" not in previous else None
+            ),
+        },
         "debug": {
             "len": len(items),
-            "start": stats[0]["timestamp"],
-            "end": stats[-1]["timestamp"],
+            "start": stats[0]["timestamp"] if stats else None,
+            "end": stats[-1]["timestamp"] if stats else None,
         },
     }
 

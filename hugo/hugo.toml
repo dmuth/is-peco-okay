@@ -2,5 +2,6 @@ baseURL = 'http://127.0.0.1:8000/'
 locale = 'en-US'
 title = 'Is PECO Okay?'
 theme = 'peco'
+timeZone = 'America/New_York'
 
 enableRobotsTXT = true

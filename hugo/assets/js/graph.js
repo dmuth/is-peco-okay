@@ -21,17 +21,19 @@ function formatDateTimeGraph(datetime) {
 /**
 * Turn our data into a data structure for our graph.
 */
-function updateGraphProcessData(data_in) {
+function updateGraphProcessData(data_in, now = Date.now(), windowContext = null) {
 
     var pointRadius = data_in.length > 300 ? 0 : 3;
     var data = {
-        labels: [],
+        gaps: [],
+        window: windowContext,
         datasets: [
             {
             label: "Customers Impacted",
             data: [],
             borderColor: "blue",
             borderWidth: 3,
+            spanGaps: false,
             pointStyle: "circle",
             pointRadius: pointRadius,
             pointHoverRadius: 3,
@@ -44,6 +46,7 @@ function updateGraphProcessData(data_in) {
             data: [],
             borderColor: "red",
             borderWidth: 3,
+            spanGaps: false,
             pointStyle: "circle",
             pointRadius: pointRadius,
             pointHoverRadius: 3,
@@ -54,17 +57,34 @@ function updateGraphProcessData(data_in) {
             ],
         }
 
-    data_in.forEach( (value, key) => {
-        
-        var datetime = `${formatDateTimeGraph(value["PecoDateTime"])}`;
-        data["labels"].push(datetime);
-        //data["labels"].push(value["datetime"]); // Debugging
-        data["datasets"][0]["data"].push(value["customers_outages"]);
-        data["datasets"][1]["data"].push(value["outages"]);
-        //data["datasets"][0]["data"].push(10); // Debugging
-        //data["datasets"][1]["data"].push(210); // Debugging
+    const staleAfter = 20 * 60 * 1000;
+    const end = windowContext ? windowContext.end : now;
+    let previous = windowContext && windowContext.previous
+        ? new Date(windowContext.previous.PecoDateTime).getTime() : undefined;
 
+    data_in.forEach(value => {
+        const timestamp = new Date(value.PecoDateTime).getTime();
+        if (previous !== undefined && timestamp - previous > staleAfter) {
+            const start = Math.max(previous + staleAfter,
+                windowContext ? windowContext.start : previous + staleAfter);
+            if (start < timestamp) {
+                data.gaps.push({start: start, end: timestamp});
+                // Render-only missing points break both lines; nothing is persisted.
+                data.datasets.forEach(dataset => dataset.data.push({x: start, y: null}));
+            }
+        }
+        data.datasets[0].data.push({x: timestamp, y: value.customers_outages});
+        data.datasets[1].data.push({x: timestamp, y: value.outages});
+        previous = timestamp;
+    });
+
+    if (previous !== undefined && end - previous > staleAfter) {
+        data.gaps.push({
+            start: Math.max(previous + staleAfter,
+                windowContext ? windowContext.start : previous + staleAfter),
+            end: end,
         });
+    }
 
     return(data);
 
@@ -101,12 +121,25 @@ function updateGraphGetOptions(data) {
                     position: "right",
                 },
             x: {
+                // Millisecond coordinates preserve elapsed time without a date adapter.
+                type: "linear",
                 ticks: {
+                    callback: value => formatDateTimeGraph(value),
                     maxTicksLimit: 24
                     },
                 },
             },
         plugins: {
+            tooltip: {
+                callbacks: {
+                    title: items => items.length ? formatDateTimeGraph(items[0].parsed.x) : "",
+                },
+            },
+            subtitle: {
+                display: data.gaps.length > 0,
+                text: "Shaded areas: No fresh data (over 20 minutes without an update)",
+                padding: 10,
+            },
             legend: {
                 display: true,
                 position: "bottom",
@@ -119,14 +152,24 @@ function updateGraphGetOptions(data) {
     // min and max values, add in some suggested minimums and maximums so there
     // are more than 1 or 2 tickmarks on the y-axis.
     //
-    var min = Math.min(...data["datasets"][0]["data"]);
-    var max = Math.max(...data["datasets"][0]["data"]);
+    const values = data.datasets[0].data.filter(point => point.y !== null).map(point => point.y);
+    var min = Math.min(...values);
+    var max = Math.max(...values);
+    const points = data.datasets[0].data;
+    if (data.window) {
+        options.scales.x.min = data.window.start;
+        options.scales.x.max = data.window.end;
+    } else if (points.length) {
+        options.scales.x.min = points[0].x;
+        options.scales.x.max = Math.max(points[points.length - 1].x,
+            ...data.gaps.map(gap => gap.end));
+    }
     var diff = max - min;
     var min_diff = 10;
 
-    if (diff < min_diff) {
+    if (values.length && diff < min_diff) {
 
-        suggestedMin = min - 5;
+        var suggestedMin = min - 5;
         if (suggestedMin < 0) {
             suggestedMin = 0;
         }
@@ -139,6 +182,35 @@ function updateGraphGetOptions(data) {
     return(options);
 
 } // End of updateGraphGetOptions()
+
+
+/**
+* Shade missing-data intervals behind the outage lines.
+*/
+function graphGapPlugin(data) {
+
+    return {
+        id: "outage-data-gaps",
+        beforeDraw(chart) {
+            const {ctx, chartArea, scales} = chart;
+            if (!chartArea) {
+                return;
+            }
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(chartArea.left, chartArea.top, chartArea.width, chartArea.height);
+            ctx.clip();
+            ctx.fillStyle = "rgba(120, 120, 120, 0.18)";
+            data.gaps.forEach(gap => {
+                const left = scales.x.getPixelForValue(gap.start);
+                const right = scales.x.getPixelForValue(gap.end);
+                ctx.fillRect(left, chartArea.top, right - left, chartArea.height);
+            });
+            ctx.restore();
+        },
+    };
+
+} // End of graphGapPlugin()
 
 
 /**
@@ -181,6 +253,7 @@ function updateGraphCallbackFactory(data, options) {
         type: "line",
         data: data,
         options: options,
+        plugins: [graphGapPlugin(data)],
         });
 
     var element = document.getElementById("peco-status-recent");
@@ -212,9 +285,9 @@ function handleResizeCallbackFactory(updateGraphCallback) {
 /**
 * Update our graph.
 */
-function updateGraph(data_in) {
+function updateGraph(data_in, windowContext = null) {
 
-    var data = updateGraphProcessData(data_in);
+    var data = updateGraphProcessData(data_in, Date.now(), windowContext);
     //console.log("DATA", JSON.stringify(data, null, 2)); // Debugging
 
     var options = updateGraphGetOptions(data);

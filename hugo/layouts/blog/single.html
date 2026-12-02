@@ -1,0 +1,12 @@
+{{ define "main" }}
+<main class="blog">
+  <article class="blog-post">
+    <header>
+      <h1>{{ .Title }}</h1>
+      {{ partial "blog-date.html" . }}
+    </header>
+    {{ .Content }}
+  </article>
+  <p><a href="{{ "blog/" | relURL }}">Back to Blog</a></p>
+</main>
+{{ end }}

@@ -7,8 +7,10 @@
 <body>
 {{ partialCached "site-favicon.html" . }}
 {{ partial "nav.html" . }}
+{{ if not .IsHome }}<div class="page-content">{{ end }}
 {{ block "main" . }}
 {{ end }}
+{{ if not .IsHome }}</div>{{ end }}
 {{ partial "footer.html" . }}
 </body>
 </html>

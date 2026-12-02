@@ -1,0 +1,24 @@
+{{ define "main" }}
+<main class="blog">
+  <h1>{{ .Title }}</h1>
+  {{ .Content }}
+  {{ $pager := .Paginate (.RegularPages.ByDate.Reverse) 10 }}
+  {{ range $pager.Pages }}
+  <article class="blog-post">
+    <header>
+      <h2><a href="{{ .RelPermalink }}">{{ .Title }}</a></h2>
+      {{ partial "blog-date.html" . }}
+    </header>
+    {{ .Content }}
+  </article>
+  {{ else }}
+  <p>No posts yet.</p>
+  {{ end }}
+  {{ if gt $pager.TotalPages 1 }}
+  <div class="blog-pagination" role="navigation" aria-label="Blog pagination">
+    {{ with $pager.Prev }}<a href="{{ .URL }}" rel="prev">Newer posts</a>{{ end }}
+    {{ with $pager.Next }}<a href="{{ .URL }}" rel="next">Older posts</a>{{ end }}
+  </div>
+  {{ end }}
+</main>
+{{ end }}
