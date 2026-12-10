@@ -2,13 +2,19 @@
 from fastapi import APIRouter
 from fastapi.responses import PlainTextResponse
 
-from .lib import db, history
+from .lib import db, history, stats
 
 
-router = APIRouter()
+router = APIRouter(prefix="/api")
 
 
-@router.get("/peco", response_model=None)
+@router.get("/stats")
+def get_stats() -> dict:
+    """Summarize recorded outage samples over the last 30 days."""
+    return stats.get_stats()
+
+
+@router.get("/current", response_model=None)
 def get_status() -> dict | PlainTextResponse:
     """Return the most recent saved status record."""
 
@@ -36,7 +42,7 @@ def parse_args_recent(seconds: str | None) -> int:
     return duration_seconds
 
 
-@router.get("/peco/recent", response_model=None)
+@router.get("/recent", response_model=None)
 def get_status_recent(
     seconds: str | None = None,
     num: str | None = None,

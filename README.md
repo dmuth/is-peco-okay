@@ -59,10 +59,30 @@ export PECO_BACKUP_IMMEDIATE=1
 # Test the website and API
 curl localhost:8000/
 curl localhost:8000/about/
-curl localhost:8000/peco
-curl localhost:8000/peco/recent
+curl localhost:8000/api/current
+curl localhost:8000/api/recent
 curl localhost:8000/version
 ```
+
+### API Endpoints
+
+Application data endpoints share the `/api` router prefix. Add future data
+endpoints to this router; `/version` remains a separate top-level endpoint.
+
+| Endpoint | Description |
+| --- | --- |
+| `GET /api/current` | Latest saved outage status. |
+| `GET /api/stats` | Sample-based outage statistics for the fixed rolling last 30 days. |
+| `GET /api/recent?seconds=3600` | Recent statuses and calculated trends. Defaults to 3,600 seconds; accepts 1–2,592,000 seconds (30 days). |
+| `GET /version` | Application version as plain text. |
+
+The former `/peco` and `/peco/recent` routes have been removed. The `num`
+parameter is retired; passing it to `/api/recent` returns HTTP 422, as does an
+invalid `seconds` value. Unavailable status/history returns HTTP 500.
+Interactive API documentation is available at `/docs` and `/redoc`, with the
+OpenAPI schema at `/openapi.json`.
+
+### Data Storage
 
 The SQLite database stores each record's UTC collection time in a `timestamp`
 column and assigns an auto-incrementing `id`. Main status records also store
@@ -79,6 +99,28 @@ previously missing archive records are not performed.
 
 The database schema is created on first run and is not upgraded in place; when
 changing the schema before deployment, start with a fresh database.
+
+### Statistics
+
+`/stats/` displays the 30-day summary using the same responsive stat cards as the
+home page. It fetches `/api/stats` once per page load, without automatic refresh.
+The endpoint uses the indexed PECO reading-time window, inclusive at both ends,
+and calculates statistics in Python without changing the database schema.
+
+The response contains `window.start`, `window.end`, `generated_at`,
+`earliest_reading`, and `latest_reading` as Unix milliseconds, plus `sample_count`. The `customers_impacted`
+object contains `mean`, `p5`, `median`, `p95`, `min`, `max`, and
+`min_timestamp` / `max_timestamp` (the most recent readings at each extreme, in
+Unix milliseconds). The page shows these dates alongside the min/max values.
+Percentiles linearly interpolate sorted samples at index `(n - 1) * p`.
+The API preserves numeric precision; the page displays averages and percentiles
+to two decimal places, and min/max as integers.
+
+Every recorded sample has equal weight. Gaps are not filled, no exact coverage
+percentage is inferred, and legacy payloads containing `raw` are excluded from
+both the sample count and statistics. An empty window returns HTTP 200 with zero
+samples and null statistics and reading timestamps. Storage failures remain
+server errors. These summaries do not measure unique customers or outage durations.
 
 ### History and Trends
 
@@ -103,6 +145,7 @@ Pre-window context preserves leading gaps and entirely stale views. Missing poin
 exist only in browser memory; no placeholder database records are written.
 
 Run the chart regression tests with `node --test tests/test_graph.cjs`.
+Run the statistics display tests with `node --test tests/test_stats.cjs`.
 
 ### History Range Selector
 

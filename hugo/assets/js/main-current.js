@@ -9,7 +9,7 @@ function fetchCurrent() {
 
     let hours = getNumHours();
     let seconds = hours * 3600;
-    const url = `/peco/recent?seconds=${seconds}`;
+    const url = `/api/recent?seconds=${seconds}`;
 
     fetchWithTimeout(url).then(response => {
 
