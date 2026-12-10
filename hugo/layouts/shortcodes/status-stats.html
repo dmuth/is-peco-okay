@@ -1,0 +1,32 @@
+<div id="peco-stats" aria-live="polite">
+  <p id="peco-stats-loading">Loading statistics…</p>
+  <p id="peco-stats-error" class="error" hidden>Error fetching statistics. Please reload to try again.</p>
+  <noscript>JavaScript is required to load statistics.</noscript>
+  <div id="peco-stats-content" hidden>
+    <p id="peco-stats-empty" hidden>No readings in the last 30 days.</p>
+      <h2>Customers Impacted</h2>
+      <div class="peco-rows">
+        {{ range slice (dict "key" "mean" "label" "Average") (dict "key" "p5" "label" "5th Percentile") (dict "key" "median" "label" "Median") (dict "key" "p95" "label" "95th Percentile") (dict "key" "min" "label" "Minimum") (dict "key" "max" "label" "Maximum") }}
+          <div class="peco-row peco-row-one-third-wide">
+            <div class="peco-label">{{ .label }}:</div>
+            <div id="stats-customers_impacted-{{ .key }}" class="peco-value">Unavailable</div>
+            {{ if in (slice "min" "max") .key }}
+              <div class="peco-value-datetime-time">Most recent: <span id="stats-customers_impacted-{{ .key }}_timestamp">Unavailable</span></div>
+            {{ end }}
+          </div>
+        {{ end }}
+      </div>
+    <h2>Reading History</h2>
+    <div class="peco-rows">
+      {{ range slice (dict "key" "sample_count" "label" "Readings") (dict "key" "earliest_reading" "label" "Earliest Reading") (dict "key" "latest_reading" "label" "Latest Reading") (dict "key" "generated_at" "label" "Summary Generated") }}
+        <div class="peco-row peco-row-one-fourth-wide">
+          <div class="peco-label">{{ .label }}:</div>
+          <div id="stats-{{ .key }}" class="peco-value-datetime-time">Unavailable</div>
+        </div>
+      {{ end }}
+    </div>
+    <p>Dates use your local timezone. Earliest and latest readings describe the available samples within this window; collection gaps may exist between them.</p>
+  </div>
+</div>
+{{ $script := resources.Get "js/stats.js" | minify | fingerprint }}
+<script defer src="{{ $script.RelPermalink }}" integrity="{{ $script.Data.Integrity }}" crossorigin="anonymous"></script>

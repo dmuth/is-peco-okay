@@ -7,7 +7,7 @@
 <body>
 {{ partialCached "site-favicon.html" . }}
 {{ partial "nav.html" . }}
-{{ if not .IsHome }}<div class="page-content">{{ end }}
+{{ if not .IsHome }}<div class="page-content{{ if .Params.wide_content }} page-content-wide{{ end }}">{{ end }}
 {{ block "main" . }}
 {{ end }}
 {{ if not .IsHome }}</div>{{ end }}

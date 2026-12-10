@@ -23,7 +23,8 @@
     }
 
     /* Elements that are a third of the screen wide. */
-    .peco-row-one-third-wide {
+    .peco-row-one-third-wide,
+    .peco-row-one-fourth-wide {
         width: calc(100% - 20px);
     }
 
