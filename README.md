@@ -232,7 +232,9 @@ git-ignored, so build it locally before starting the application:
 ./bin/build-site.sh
 ```
 
-Hugo uses one configuration with the local app URL (`http://127.0.0.1:8000/`).
+Hugo uses the production base URL (`https://www.ispecookay.com/`) so generated
+metadata, canonical links, and sitemap URLs point to the public site. The local
+app is still available at `http://127.0.0.1:8000/`.
 Hugo directory pages (such as `/about/`) are served directly by FastAPI.
 
 ### Running with Docker
