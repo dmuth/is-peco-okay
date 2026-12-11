@@ -10,7 +10,7 @@ function renderStats(data) {
     const set = (key, value) => { document.getElementById(`stats-${key}`).textContent = value; };
 
     for (const metric of ["mean", "p5", "median", "p95", "min", "max"]) {
-        set(`customers_impacted-${metric}`, number(data.customers_impacted[metric], ["min", "max"].includes(metric) ? 0 : 2));
+        set(`customers_impacted-${metric}`, number(data.customers_impacted[metric], ["min", "max", "median", "p5", "p95"].includes(metric) ? 0 : 2));
     }
     for (const metric of ["min", "max"]) {
         set(`customers_impacted-${metric}_timestamp`, date(data.customers_impacted[`${metric}_timestamp`]));

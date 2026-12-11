@@ -25,7 +25,7 @@
         </div>
       {{ end }}
     </div>
-    <p>Dates use your local timezone. Earliest and latest readings describe the available samples within this window; collection gaps may exist between them.</p>
+    <p>Earliest and latest readings describe the available samples within this window; collection gaps may exist between them.</p>
   </div>
 </div>
 {{ $script := resources.Get "js/stats.js" | minify | fingerprint }}
