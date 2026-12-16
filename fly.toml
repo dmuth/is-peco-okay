@@ -40,5 +40,5 @@ TRUST_PROXY=1
 # 
 # Retention for database tables, in days
 #
-PECO_DB_MAIN_DAYS=31
+PECO_DB_MAIN_DAYS=365
 PECO_DB_ARCHIVE_DAYS=365
