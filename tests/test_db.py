@@ -57,12 +57,14 @@ class DatabaseSchemaTests(unittest.TestCase):
         self.environment.start()
         self.addCleanup(self.environment.stop)
         self.addCleanup(self.temp_dir.cleanup)
+        db.initialize_database()
 
     def test_new_tables_use_ids_and_datetime_columns(self) -> None:
         main_table = db.get_table("main")
         archive_table = db.get_table("archive")
 
         with closing(sqlite3.connect(self.database_path)) as connection, connection:
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone(), (1,))
             for table_name in ("main_records", "archive_records"):
                 columns = connection.execute(
                     f"PRAGMA table_info({table_name})"
@@ -75,6 +77,7 @@ class DatabaseSchemaTests(unittest.TestCase):
                             ("timestamp", "DATETIME"),
                             ("data", "TEXT"),
                             ("reading_timestamp", "INTEGER"),
+                            ("is_bad", "INTEGER"),
                         ]
                         if table_name == "main_records"
                         else [
@@ -430,7 +433,7 @@ class DatabaseSchemaTests(unittest.TestCase):
 
         self.assertEqual(
             main_columns,
-            {"id", "timestamp", "data", "reading_timestamp"},
+            {"id", "timestamp", "data", "reading_timestamp", "is_bad"},
         )
         self.assertEqual(archive_columns, {"id", "timestamp", "data"})
         self.assertNotIn("Date", main_payload)

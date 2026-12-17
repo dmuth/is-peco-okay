@@ -9,6 +9,7 @@ logger = logging.getLogger(__name__)
 
 
 def main() -> int:
+    db.initialize_database()
     removed = db.purge_expired_records()
     logger.info("Removed %d expired records.", removed)
     return removed

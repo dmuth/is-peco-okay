@@ -19,6 +19,7 @@ class StatsTests(unittest.TestCase):
         environment = patch.dict(os.environ, {"SQLITE_DATABASE_PATH": str(self.path)})
         environment.start()
         self.addCleanup(environment.stop)
+        db.initialize_database()
         self.table = db.get_table("main")
         self.now = datetime(2026, 12, 9, 12, tzinfo=timezone.utc)
         self.end_us = db.parse_timestamp_microseconds(self.now.isoformat())

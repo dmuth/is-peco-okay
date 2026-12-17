@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 import json
+import logging
 import os
 from pathlib import Path
 import sqlite3
@@ -18,6 +19,9 @@ PECO_DB_MAIN_DAYS = int(os.environ.get("PECO_DB_MAIN_DAYS", "31"))
 PECO_DB_ARCHIVE_DAYS = int(os.environ.get("PECO_DB_ARCHIVE_DAYS", "365"))
 _MICROSECONDS_PER_SECOND = 1_000_000
 _UTC_EPOCH = datetime(1970, 1, 1, tzinfo=pytz.utc)
+_SCHEMA_VERSION = 1
+_BAD_FLAG_COLUMN = "is_bad INTEGER NOT NULL DEFAULT 0 CHECK (is_bad IN (0, 1))"
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -94,9 +98,13 @@ def parse_timestamp_microseconds(value: str) -> int:
     )
 
 
-def _initialize_database(database_path: Path) -> None:
-    """Create the SQLite database, tables, and indexes when they do not exist."""
+def initialize_database(*, log: logging.Logger = logger) -> None:
+    """Create or upgrade the SQLite schema before it is used."""
 
+    _initialize_database(_database_path(), log=log)
+
+
+def _initialize_database(database_path: Path, *, log: logging.Logger = logger) -> None:
     database_path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(database_path, timeout=30)
     try:
@@ -106,13 +114,36 @@ def _initialize_database(database_path: Path) -> None:
         #
         connection.execute("PRAGMA journal_mode = WAL")
 
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        log.info(
+            "Checking SQLite schema: user_version=%d, expected=%d",
+            version,
+            _SCHEMA_VERSION,
+        )
+        if version == _SCHEMA_VERSION:
+            return
+
+        # Recheck under the write lock in case another worker upgraded the file.
+        connection.execute("BEGIN IMMEDIATE")
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        if version == _SCHEMA_VERSION:
+            return
+        if version != 0:
+            raise RuntimeError(f"Unsupported SQLite schema version: {version}")
+
+        # Version 0 can be an empty file or an existing, unversioned database.
+        main_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(main_records)")
+        }
+        if main_columns and "is_bad" not in main_columns:
+            connection.execute(f"ALTER TABLE main_records ADD COLUMN {_BAD_FLAG_COLUMN}")
+
         #
-        # Create the shared collection fields and add reading-time precision
-        # only to the main table, where it supports duration-based lookups.
+        # Only the main table stores reading-time precision and the quality flag.
         #
         for table_name in _SQL_TABLES.values():
-            reading_timestamp_column = (
-                ", reading_timestamp INTEGER NOT NULL"
+            main_columns_sql = (
+                f", reading_timestamp INTEGER NOT NULL, {_BAD_FLAG_COLUMN}"
                 if table_name == "main_records"
                 else ""
             )
@@ -122,7 +153,7 @@ def _initialize_database(database_path: Path) -> None:
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     timestamp DATETIME NOT NULL,
                     data TEXT NOT NULL
-                    {reading_timestamp_column}
+                    {main_columns_sql}
                 )
                 """
             )
@@ -139,13 +170,20 @@ def _initialize_database(database_path: Path) -> None:
             "CREATE INDEX IF NOT EXISTS idx_main_records_reading_timestamp "
             "ON main_records (reading_timestamp DESC)"
         )
+        connection.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
         connection.commit()
+        if main_columns:
+            log.info(
+                "Upgraded SQLite schema from version %d to %d", version, _SCHEMA_VERSION
+            )
+        else:
+            log.info("Initialized SQLite schema at version %d", _SCHEMA_VERSION)
     finally:
         connection.close()
 
 
 def get_table(key: TableName) -> SQLiteTable:
-    """Return a handle for the main or archive table, creating storage if needed."""
+    """Return a handle for the main or archive table in initialized storage."""
 
     #
     # Reject unknown logical names before resolving or initializing a database.
@@ -153,9 +191,7 @@ def get_table(key: TableName) -> SQLiteTable:
     if key not in _SQL_TABLES:
         raise ValueError(f"Unknown key for SQLite table: {key}")
 
-    database_path = _database_path()
-    _initialize_database(database_path)
-    return SQLiteTable(name=key, database_path=database_path)
+    return SQLiteTable(name=key, database_path=_database_path())
 
 
 @contextmanager
@@ -325,13 +361,15 @@ def _decode_row(row: tuple[str, str]) -> dict:
 
 
 def get_latest_item(table: SQLiteTable) -> dict | None:
-    """Return the latest row by collection timestamp."""
+    """Return the latest row by collection timestamp, skipping flagged readings."""
 
     with _connection(table) as connection:
         table_name = _SQL_TABLES[table.name]
+        filter_sql = "WHERE is_bad = 0" if table.name == "main" else ""
         row = connection.execute(
             f"""
             SELECT timestamp, data FROM {table_name}
+            {filter_sql}
             ORDER BY timestamp DESC, id DESC
             LIMIT 1
             """,
@@ -345,7 +383,7 @@ def get_items_for_duration(
     end_timestamp_us: int,
     duration_seconds: int,
 ) -> list[dict]:
-    """Return all main records within a PECO reading-time window.
+    """Return unflagged main records within a PECO reading-time window.
 
     The end timestamp is inclusive, and duration_seconds must be positive.
     """
@@ -372,7 +410,7 @@ def get_items_for_duration(
         rows = connection.execute(
             """
             SELECT timestamp, data FROM main_records
-            WHERE reading_timestamp >= ? AND reading_timestamp <= ?
+            WHERE reading_timestamp >= ? AND reading_timestamp <= ? AND is_bad = 0
             ORDER BY reading_timestamp DESC, id DESC
             """,
             (start_timestamp_us, end_timestamp_us),
@@ -385,7 +423,7 @@ def get_item_before_reading_time(
     table: SQLiteTable,
     timestamp_us: int,
 ) -> dict | None:
-    """Return the last reading strictly before a window's inclusive start."""
+    """Return the last unflagged reading strictly before the window starts."""
 
     if table.name != "main":
         raise ValueError("Reading-time lookup is only supported for the main table")
@@ -394,7 +432,7 @@ def get_item_before_reading_time(
         row = connection.execute(
             """
             SELECT timestamp, data FROM main_records
-            WHERE reading_timestamp < ?
+            WHERE reading_timestamp < ? AND is_bad = 0
             ORDER BY reading_timestamp DESC, id DESC
             LIMIT 1
             """,
@@ -409,7 +447,7 @@ def get_item_near_reading_time(
     target_timestamp_us: int,
     tolerance_seconds: int,
 ) -> dict | None:
-    """Return the closest reading within the target's allowed time tolerance.
+    """Return the closest unflagged reading within the target's time tolerance.
 
     The tolerance is inclusive. When readings are equally distant, the earlier
     reading wins; ties with the same reading timestamp use the latest inserted row.
@@ -433,7 +471,7 @@ def get_item_near_reading_time(
         row = connection.execute(
             """
             SELECT timestamp, data FROM main_records
-            WHERE reading_timestamp >= ? AND reading_timestamp <= ?
+            WHERE reading_timestamp >= ? AND reading_timestamp <= ? AND is_bad = 0
             ORDER BY ABS(reading_timestamp - ?), reading_timestamp, id DESC
             LIMIT 1
             """,

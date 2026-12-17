@@ -29,6 +29,7 @@ class HistoryTests(unittest.TestCase):
         environment = patch.dict(os.environ, {"SQLITE_DATABASE_PATH": str(self.path)})
         environment.start()
         self.addCleanup(environment.stop)
+        db.initialize_database()
         self.table = db.get_table("main")
         self.now = datetime(2026, 11, 4, 13, tzinfo=timezone.utc)
         #

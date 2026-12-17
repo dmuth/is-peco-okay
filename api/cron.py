@@ -10,6 +10,7 @@ logger = logging.getLogger(__name__)
 # Our entrypoint to the cron functionality.
 #
 def main():
+    db.initialize_database()
 
     #
     # Grab collection time and stats.

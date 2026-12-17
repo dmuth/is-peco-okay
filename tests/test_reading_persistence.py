@@ -30,7 +30,7 @@ class ReadingPersistenceTests(unittest.TestCase):
         environment = patch.dict(os.environ, {"SQLITE_DATABASE_PATH": str(self.path)})
         environment.start()
         self.addCleanup(environment.stop)
-        db.get_table("main")
+        db.initialize_database()
         self.reading = {"PecoDateTime": "2026-11-04T12:00:00Z", "customers_outages": 2}
         self.archive = {"url": "https://example.test/data.json", "stats": {"value": 2}}
         self.timestamp = "2026-11-04 12:01:00"

@@ -64,6 +64,23 @@ curl localhost:8000/api/recent
 curl localhost:8000/version
 ```
 
+### Cleaning Up Bad Data
+
+Sometimes we get bad data from PECO, such as crazy outage numbers, and we need to clean that up.  This can be done by setting is `is_bad` flag.
+
+``` sql
+
+-- Find some bad records
+SELECT id, is_bad, timestamp, json_extract(data, '$.customers_outages') AS customers FROM main_records 
+WHERE customers > 500000 
+ORDER BY timestamp desc
+
+-- Set the is_bad field 1 on those records
+UPDATE main_records SET is_bad=1 WHERE id IN(
+  SELECT id from (SELECT id, is_bad, timestamp, json_extract(data, '$.customers_outages') AS customers FROM main_records WHERE customers > 500000 ORDER BY timestamp desc)
+  );
+```
+
 ### API Endpoints
 
 Application data endpoints share the `/api` router prefix. Add future data

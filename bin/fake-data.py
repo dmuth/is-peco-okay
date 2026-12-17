@@ -30,8 +30,7 @@ def _create_fake_database(
 ) -> int:
     from api.lib import db
 
-    db.get_table("main")
-    db.get_table("archive")
+    db.initialize_database()
 
     sample_count = hours * 6 + 1
     skipped, actual = skipped_readings
