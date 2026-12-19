@@ -32,7 +32,11 @@ p {
 }
 
 
-nav ul {
+.site-nav-mobile {
+    display: none;
+}
+
+.site-nav ul {
 
     list-style: none;
     padding: 10px;

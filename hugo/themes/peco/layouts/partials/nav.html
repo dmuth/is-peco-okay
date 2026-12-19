@@ -1,8 +1,9 @@
-<nav>
- <ul>
-   <li><a href="/">Home</a></li>
-   <li><a href="/stats/">Stats</a></li>
-   <li><a href="/blog/">Blog</a></li>
-   <li><a href="/about/">About</a></li>
- </ul>
+<nav class="site-nav" aria-label="Main navigation">
+  <div class="site-nav-desktop">
+    {{ partial "nav-links.html" . }}
+  </div>
+  <details class="site-nav-mobile">
+    <summary><span aria-hidden="true">☰</span> Menu</summary>
+    {{ partial "nav-links.html" . }}
+  </details>
 </nav>
