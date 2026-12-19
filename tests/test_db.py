@@ -20,9 +20,9 @@ from api.lib import db
 class DatabaseConfigurationTests(unittest.TestCase):
     def test_database_path_requires_environment_variable(self) -> None:
         with patch.dict(os.environ):
-            os.environ.pop("SQLITE_DATABASE_PATH", None)
+            os.environ.pop("PECO_DB_PATH", None)
             with self.assertRaisesRegex(
-                RuntimeError, "SQLITE_DATABASE_PATH must be set"
+                RuntimeError, "PECO_DB_PATH must be set"
             ):
                 db.get_table("main")
 
@@ -52,7 +52,7 @@ class DatabaseSchemaTests(unittest.TestCase):
         self.database_path = Path(self.temp_dir.name) / "outages.sqlite3"
         self.environment = patch.dict(
             os.environ,
-            {"SQLITE_DATABASE_PATH": str(self.database_path)},
+            {"PECO_DB_PATH": str(self.database_path)},
         )
         self.environment.start()
         self.addCleanup(self.environment.stop)

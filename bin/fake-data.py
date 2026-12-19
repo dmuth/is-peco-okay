@@ -18,10 +18,10 @@ sys.path.insert(0, str(ROOT))
 
 
 def _database_paths() -> tuple[Path, Path]:
-    configured_path = Path(os.environ.get("SQLITE_DATABASE_PATH", "db.sqlite")).expanduser()
+    configured_path = Path(os.environ.get("PECO_DB_PATH", "db.sqlite")).expanduser()
     database_path = configured_path if configured_path.is_absolute() else ROOT / configured_path
     database_path = database_path.resolve()
-    os.environ["SQLITE_DATABASE_PATH"] = str(database_path)
+    os.environ["PECO_DB_PATH"] = str(database_path)
     return database_path, Path(f"{database_path}-saved")
 
 
@@ -105,7 +105,7 @@ def _generate(
     #
     with tempfile.TemporaryDirectory(dir=database_path.parent) as directory:
         staged = Path(directory) / "fake.sqlite"
-        os.environ["SQLITE_DATABASE_PATH"] = str(staged)
+        os.environ["PECO_DB_PATH"] = str(staged)
         #
         # Restore the configured live path even when sample generation fails.
         #
@@ -115,7 +115,7 @@ def _generate(
             #
             # Restore the live database setting before taking its snapshot.
             #
-            os.environ["SQLITE_DATABASE_PATH"] = str(database_path)
+            os.environ["PECO_DB_PATH"] = str(database_path)
         if save_original:
             sqlite_lifecycle.snapshot(database_path, saved_path)
         #

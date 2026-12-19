@@ -223,7 +223,7 @@ the command to fail. An idle open connection cannot always be detected, so the
 stopped-process requirement is mandatory.
 
 This snapshots the current database to `db.sqlite-saved` (or appends `-saved` to
-the configured `SQLITE_DATABASE_PATH`) before installing the staged sample database.
+the configured `PECO_DB_PATH`) before installing the staged sample database.
 Each reading changes by no more than 10 outages and 100 customers affected
 compared with the previous reading.
 Restore the original database with:
@@ -233,7 +233,7 @@ uv run python bin/fake-data.py -r
 ```
 
 The long options `--generate` and `--restore` are also available. Run the
-application with the same `SQLITE_DATABASE_PATH` setting used for generating
+application with the same `PECO_DB_PATH` setting used for generating
 or restoring data. Run `-g` again to replace the current fake dataset, optionally
 with a different duration. Repeated generation preserves the existing saved
 original; `-r` still restores the database from before the first generation.
@@ -274,7 +274,7 @@ Docker loads environment variables from the repository's `env` file, including
 
 On normal startup, the container requires this setting and restores the most
 recent compressed database backup from that S3 prefix to
-`/app/${SQLITE_DATABASE_PATH}` (or `/app/db.sqlite` if the database path is unset).
+`/app/${PECO_DB_PATH}` (or `/app/db.sqlite` if the database path is unset).
 
 The container serves the site and API on port 8000. SQLite data is stored in the
 `peco-outage-data` Docker volume. To open a shell in the image instead of starting the application, pass a command:

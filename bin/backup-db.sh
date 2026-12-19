@@ -140,8 +140,8 @@ fi
 #
 # Reject incomplete configuration before creating or transferring backup files.
 #
-if [[ -z "${SQLITE_DATABASE_PATH:-}" || "${PECO_BACKUPS_S3_PREFIX:-}" != s3://* ]]; then
-    echo "# Backup requires SQLITE_DATABASE_PATH and an S3 PECO_BACKUPS_S3_PREFIX." >&2
+if [[ -z "${PECO_DB_PATH:-}" || "${PECO_BACKUPS_S3_PREFIX:-}" != s3://* ]]; then
+    echo "# Backup requires PECO_DB_PATH and an S3 PECO_BACKUPS_S3_PREFIX." >&2
     exit 1
 
 else
@@ -156,7 +156,7 @@ else
     # Preview snapshot creation and retention without uploading a new artifact.
     #
     if [[ "$DRY_RUN" == true ]]; then
-        echo "# Dry run: would snapshot and gzip ${SQLITE_DATABASE_PATH} to ${BACKUP_PATH}"
+        echo "# Dry run: would snapshot and gzip ${PECO_DB_PATH} to ${BACKUP_PATH}"
         echo "# Dry run: would upload ${BACKUP_PATH} to ${BACKUP_DESTINATION}"
         prune_old_backups "$BACKUP_FILENAME"
     else
@@ -165,7 +165,7 @@ else
         #
         # Capture committed WAL through SQLite before compressing and uploading the snapshot.
         #
-        if uv run python -m api.lib.sqlite_lifecycle backup "$SQLITE_DATABASE_PATH" "$BACKUP_PATH"; then
+        if uv run python -m api.lib.sqlite_lifecycle backup "$PECO_DB_PATH" "$BACKUP_PATH"; then
             TOTAL_MS=$(( $(now_ms) - START_MS ))
             TOTAL_SEC=$(printf '%d.%03d' "$((TOTAL_MS / 1000))" "$((TOTAL_MS % 1000))")
             echo "# Gzipped database size: $(wc -c < "$BACKUP_PATH") bytes in ${TOTAL_SEC} sec"

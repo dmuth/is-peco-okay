@@ -41,12 +41,12 @@ _SQL_TABLES = {
 def _database_path() -> Path:
     """Resolve the configured SQLite database path or reject missing configuration."""
 
-    database_path = os.environ.get("SQLITE_DATABASE_PATH")
+    database_path = os.environ.get("PECO_DB_PATH")
     #
     # Fail early so callers cannot silently persist to an unintended location.
     #
     if not database_path:
-        raise RuntimeError("SQLITE_DATABASE_PATH must be set in the environment")
+        raise RuntimeError("PECO_DB_PATH must be set in the environment")
     return Path(database_path).expanduser()
 
 

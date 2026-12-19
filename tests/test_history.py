@@ -26,7 +26,7 @@ class HistoryTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.path = Path(temporary.name) / "readings.sqlite"
-        environment = patch.dict(os.environ, {"SQLITE_DATABASE_PATH": str(self.path)})
+        environment = patch.dict(os.environ, {"PECO_DB_PATH": str(self.path)})
         environment.start()
         self.addCleanup(environment.stop)
         db.initialize_database()

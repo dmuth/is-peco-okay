@@ -32,7 +32,7 @@ class FakeDataScriptTests(unittest.TestCase):
             connection.execute("CREATE TABLE original (value TEXT)")
             connection.execute("INSERT INTO original VALUES ('preserved')")
         self.environment = os.environ.copy()
-        self.environment["SQLITE_DATABASE_PATH"] = str(self.database_path)
+        self.environment["PECO_DB_PATH"] = str(self.database_path)
         self.addCleanup(self.temp_dir.cleanup)
 
     def run_script(self, *arguments: str) -> subprocess.CompletedProcess[str]:

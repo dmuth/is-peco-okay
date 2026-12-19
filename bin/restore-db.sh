@@ -41,11 +41,11 @@ function now_ms() {
 #
 # Reject incomplete configuration before creating or transferring backup files.
 #
-if [[ -z "${SQLITE_DATABASE_PATH:-}" || "${PECO_BACKUPS_S3_PREFIX:-}" != s3://* ]]; then
-    echo "# Restore requires SQLITE_DATABASE_PATH and an S3 PECO_BACKUPS_S3_PREFIX." >&2
+if [[ -z "${PECO_DB_PATH:-}" || "${PECO_BACKUPS_S3_PREFIX:-}" != s3://* ]]; then
+    echo "# Restore requires PECO_DB_PATH and an S3 PECO_BACKUPS_S3_PREFIX." >&2
     exit 1
 fi
-mkdir -p "$(dirname "$SQLITE_DATABASE_PATH")"
+mkdir -p "$(dirname "$PECO_DB_PATH")"
 
 # Append a slash if it wasn't there.
 S3_PREFIX="${PECO_BACKUPS_S3_PREFIX%/}/"
@@ -80,10 +80,10 @@ S3_PATH="${S3_PREFIX}${LATEST_OBJECT}"
 #
 # Remove the temporary download on success and on any subsequent failure.
 #
-DATABASE_BACKUP=$(mktemp "${SQLITE_DATABASE_PATH}.backup.XXXXXX")
+DATABASE_BACKUP=$(mktemp "${PECO_DB_PATH}.backup.XXXXXX")
 trap 'rm -f "$DATABASE_BACKUP"' EXIT
 
-echo "# Restoring database from ${S3_PATH} to ${SQLITE_DATABASE_PATH}..."
+echo "# Restoring database from ${S3_PATH} to ${PECO_DB_PATH}..."
 START_MS=$(now_ms)
 aws s3 cp "${S3_PATH}" "$DATABASE_BACKUP"
 TOTAL_MS=$(( $(now_ms) - START_MS ))
@@ -94,7 +94,7 @@ echo "# Downloaded ${DATABASE_BACKUP} in ${TOTAL_SEC} sec"
 # Validate and install through the offline SQLite lifecycle helper; database users must be stopped.
 #
 START_MS=$(now_ms)
-uv run python -m api.lib.sqlite_lifecycle restore "$DATABASE_BACKUP" "$SQLITE_DATABASE_PATH"
+uv run python -m api.lib.sqlite_lifecycle restore "$DATABASE_BACKUP" "$PECO_DB_PATH"
 TOTAL_MS=$(( $(now_ms) - START_MS ))
 TOTAL_SEC=$(printf '%d.%03d' "$((TOTAL_MS / 1000))" "$((TOTAL_MS % 1000))")
 echo "# Validated and restored database in ${TOTAL_SEC} sec"

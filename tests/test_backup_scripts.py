@@ -41,7 +41,7 @@ class BackupScriptTests(unittest.TestCase):
             'PATH': f'{self.bin}{os.pathsep}{os.environ["PATH"]}',
             'PYTHONPATH': str(ROOT),
             'UV_PROJECT_ENVIRONMENT': '/app/.venv',
-            'SQLITE_DATABASE_PATH': str(self.live),
+            'PECO_DB_PATH': str(self.live),
             'PECO_BACKUPS_S3_PREFIX': 's3://example/backups',
             'LOCAL_BACKUP': str(self.backup),
             'AWS_LOG': str(self.root / 'aws.log'),
