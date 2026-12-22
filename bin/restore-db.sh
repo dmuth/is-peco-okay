@@ -53,8 +53,13 @@ S3_PREFIX="${PECO_BACKUPS_S3_PREFIX%/}/"
 #
 # List candidates beneath the configured S3 prefix.
 #
+START_MS=$(now_ms)
 echo "# Getting the latest database backup from ${S3_PREFIX}..."
 S3_LISTING=$(aws s3 ls "$S3_PREFIX" --recursive)
+TOTAL_MS=$(( $(now_ms) - START_MS ))
+TOTAL_SEC=$(printf '%d.%03d' "$((TOTAL_MS / 1000))" "$((TOTAL_MS % 1000))")
+echo "# Got listing from ${S3_PREFIX} in ${TOTAL_SEC} sec"
+
 #
 # Accept only timestamped direct children; lexical ordering selects the latest UTC name.
 #
@@ -83,9 +88,9 @@ S3_PATH="${S3_PREFIX}${LATEST_OBJECT}"
 DATABASE_BACKUP=$(mktemp "${PECO_DB_PATH}.backup.XXXXXX")
 trap 'rm -f "$DATABASE_BACKUP"' EXIT
 
-echo "# Restoring database from ${S3_PATH} to ${PECO_DB_PATH}..."
+echo "# Downloading database from ${S3_PATH} to ${PECO_DB_PATH}..."
 START_MS=$(now_ms)
-aws s3 cp "${S3_PATH}" "$DATABASE_BACKUP"
+AWS_EC2_METADATA_DISABLED=true aws s3 cp "${S3_PATH}" "$DATABASE_BACKUP"
 TOTAL_MS=$(( $(now_ms) - START_MS ))
 TOTAL_SEC=$(printf '%d.%03d' "$((TOTAL_MS / 1000))" "$((TOTAL_MS % 1000))")
 echo "# Downloaded ${DATABASE_BACKUP} in ${TOTAL_SEC} sec"
