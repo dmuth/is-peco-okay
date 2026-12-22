@@ -1,6 +1,7 @@
 ---
 title: "The Thanksgiving Storm of 2026"
 date: 2026-12-01T06:07:00
+author: "[Douglas Muth](https://www.dmuth.org/contact)"
 ---
 
 I rolled out some new features on the website recently, including longer retention of data--graphs now go back 30 days!  I'm glad I did that, because it came in handy last week!

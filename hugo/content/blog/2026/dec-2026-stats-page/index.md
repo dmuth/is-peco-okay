@@ -1,6 +1,7 @@
 ---
 title: "Rolling out a Stats Page"
 date: 2026-12-09T06:07:00
+author: "[Douglas Muth](https://www.dmuth.org/contact)"
 ---
 
 With [version 2.0.6](/version) I decided to roll out a stats page.

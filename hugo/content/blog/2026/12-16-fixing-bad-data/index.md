@@ -1,6 +1,7 @@
 ---
 title: "Fixing Bad Data from PECO"
 date: 2026-12-16T06:07:00
+author: "[Douglas Muth](https://www.dmuth.org/contact)"
 ---
 
 Now that the website has views that show outage data over longer periods, I see that we get bad data from PECO time to time.

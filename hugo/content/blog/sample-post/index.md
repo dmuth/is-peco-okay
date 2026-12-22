@@ -1,6 +1,7 @@
 ---
 title: "A sample blog post"
 date: 2026-12-01T10:00:00
+author: "[Douglas Muth](https://www.dmuth.org/contact)"
 draft: true
 ---
 

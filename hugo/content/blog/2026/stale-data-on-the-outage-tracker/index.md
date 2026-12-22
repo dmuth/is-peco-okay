@@ -1,6 +1,7 @@
 ---
 title: "Stale Data on PECO's Outage Tracker"
 date: 2026-12-01T21:07:00
+author: "[Douglas Muth](https://www.dmuth.org/contact)"
 ---
 
 While working on the site earlier tonight (ironically, while rolling out this blog feature), I noticed something weird--outage data didn't seem to be updating.
