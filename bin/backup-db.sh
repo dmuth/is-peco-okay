@@ -51,7 +51,7 @@ function prune_old_backups() {
         return 1
     fi
 
-    if ! S3_LISTING=$(aws s3 ls "$S3_BACKUP_PREFIX" --recursive); then
+    if ! S3_LISTING=$(AWS_EC2_METADATA_DISABLED=true aws s3 ls "$S3_BACKUP_PREFIX" --recursive); then
         echo "# Could not list backups under ${S3_BACKUP_PREFIX}; pruning failed." >&2
         return 1
     fi
@@ -98,7 +98,7 @@ function prune_old_backups() {
                     echo "# Dry run: would remove ${PECO_BACKUPS_S3_PREFIX%/}/${BACKUP_FILENAME}"
                 else
                     echo "# Removing older backup ${BACKUP_FILENAME}..."
-                    aws s3 rm "${PECO_BACKUPS_S3_PREFIX%/}/${BACKUP_FILENAME}"
+                    AWS_EC2_METADATA_DISABLED=true aws s3 rm "${PECO_BACKUPS_S3_PREFIX%/}/${BACKUP_FILENAME}"
                 fi
             else
                 report_kept_backup "$BACKUP_FILENAME"
@@ -112,7 +112,7 @@ function prune_old_backups() {
                     echo "# Dry run: would remove ${PECO_BACKUPS_S3_PREFIX%/}/${PREVIOUS_BACKUP}"
                 else
                     echo "# Removing older backup ${PREVIOUS_BACKUP}..."
-                    aws s3 rm "${PECO_BACKUPS_S3_PREFIX%/}/${PREVIOUS_BACKUP}"
+                    AWS_EC2_METADATA_DISABLED=true aws s3 rm "${PECO_BACKUPS_S3_PREFIX%/}/${PREVIOUS_BACKUP}"
                 fi
             else
                 report_kept_backup "$PREVIOUS_BACKUP"
@@ -175,7 +175,7 @@ else
             #
             # Prune remote backups only after this snapshot has uploaded successfully.
             #
-            if aws s3 cp "$BACKUP_PATH" "$BACKUP_DESTINATION"; then
+            if AWS_EC2_METADATA_DISABLED=true aws s3 cp "$BACKUP_PATH" "$BACKUP_DESTINATION"; then
                 TOTAL_MS=$(( $(now_ms) - START_MS ))
                 TOTAL_SEC=$(printf '%d.%03d' "$((TOTAL_MS / 1000))" "$((TOTAL_MS % 1000))")
                 echo "# Uploaded backup to ${BACKUP_DESTINATION} in ${TOTAL_SEC} sec"

@@ -25,8 +25,20 @@ INTERVAL_CRON=60
 #INTERVAL_CRON=7 # Debugging
 INTERVAL_PURGE=3600
 #INTERVAL_PURGE=16 # Debugging
-INTERVAL_BACKUP=300
-#INTERVAL_BACKUP=30 # Debugging
+INTERVAL_BACKUP=${PECO_BACKUP_INTERVAL:-300}
+if [[ ${INTERVAL_BACKUP} =~ ^0*([1-9][0-9]*)$ ]] &&
+    [[ $((BASH_REMATCH[1])) == "${BASH_REMATCH[1]}" ]]
+then
+    # Use decimal seconds even if the configured value has leading zeros.
+    INTERVAL_BACKUP=${BASH_REMATCH[1]}
+else
+    echo "PECO_BACKUP_INTERVAL must be a positive whole number of seconds within Bash's integer range." >&2
+    exit 1
+fi
+
+if (( INTERVAL_BACKUP < SLEEP )); then
+    SLEEP=${INTERVAL_BACKUP}
+fi
 
 # Prime these values so that cron and purge run on the first loop
 LAST_CRON=$((SECONDS - INTERVAL_CRON))

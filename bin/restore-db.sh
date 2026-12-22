@@ -55,7 +55,7 @@ S3_PREFIX="${PECO_BACKUPS_S3_PREFIX%/}/"
 #
 START_MS=$(now_ms)
 echo "# Getting the latest database backup from ${S3_PREFIX}..."
-S3_LISTING=$(aws s3 ls "$S3_PREFIX" --recursive)
+S3_LISTING=$(AWS_EC2_METADATA_DISABLED=true aws s3 ls "$S3_PREFIX" --recursive)
 TOTAL_MS=$(( $(now_ms) - START_MS ))
 TOTAL_SEC=$(printf '%d.%03d' "$((TOTAL_MS / 1000))" "$((TOTAL_MS % 1000))")
 echo "# Got listing from ${S3_PREFIX} in ${TOTAL_SEC} sec"
