@@ -9,17 +9,14 @@ title: About is PECO Okay?
 PECO, also known as the Philadelphia Electric Company, is the energy utility that serves
 1.6 million electric customers in the Philadelphia area.
 
-
 ## Is this website official?
 
 **No.**  This website is neither run nor endorsed by PECO.  It is my personal side-project.
-
 
 ## What is this website?
 
 This website displays PECO outage stats across their entire customer base.
 It is an alternative to [PECO's Official Status Page](https://www.peco.com/outages/experiencing-an-outage/outage-map). 
-
 
 ## Why was it built?
 
@@ -37,7 +34,6 @@ know that restoration is happening, and I can expect power back sooner.
 
 Anything else would just waste my phone's battery, hence my decision to create this lightweight,
 text-based website.  [Even my memes are text-based!](/robots.txt)
-
 
 ## What was the site built in?
 
@@ -65,7 +61,6 @@ But this ain't the office, this is a side project.  And it's been awhile since I
 without using either a Javascript or CSS framework, and I really wanted to craft some straight up
 Javascript and CSS.  So I did.
 
-
 ## If everything is hand-coded, why did you use Chart.js for the graph?
 
 Because if I wanted to mess with individual pixels I'd go back to the 3rd Grade, write some 
@@ -79,17 +74,14 @@ at lunch while eating hamburger hash with a spork.
 
 [They are now!](https://technical.ly/software-development/is-peco-okay-power-outage-tracker-doug-muth-septa/)  PECO's leadership hasn't complained to me or sent me any legal threats, and I take that to be a good sign.  If nothing else, I hope the site brightened their day a little.
 
-
 ## Is the source code available?
 
 Yep!  You can get the source at [https://github.com/dmuth/is-peco-okay](https://github.com/dmuth/is-peco-okay).
-
 
 ## Are there any other websites like this one?
 
 Yes!  There is [https://poweroutage.us/](https://poweroutage.us/) which keeps track of power outages
 across the entire United States.
-
 
 ## Have you built anything else?
 
@@ -99,12 +91,10 @@ Yep!  I've built a few things you may find interesting:
 - [Dead Simple QR Code Generator](https://httpbin.dmuth.org/qrcode/) - No ads, signups, or spam. Just QR Codes when you want them.
 - [FastAPI Httpbin](https://httpbin.dmuth.org/) - HTTP endpoints for testing.  Built with FastAPI.
 - [Is SEPTA F\*cked?](https://www.isseptafucked.com/) - Like this site.  But for SEPTA. With 100% more profanity.
-- [SEPTA Stats](https://septastats.com/) - Stats on Philadelphia Public Transit with 100% less profanity.
 - [Splunk Lab](https://github.com/dmuth/splunk-lab) - Stand up a Splunk instance in 30 seconds.
 - [Tarsplit](https://github.com/dmuth/tarsplit) - Split a tarball on file boundaries.
 - [Grafana Network Monitor](https://github.com/dmuth/grafana-network-monitor) - A quick and dirty collection of scripts and dashboards I built to monitor my home's Internet connectivity by pinging multiple hosts on the Internet.
 - ...or just [poke around my GitHub](https://github.com/dmuth)
-
 
 ## Got any press coverage?
 
@@ -112,13 +102,10 @@ Yep!  I've built a few things you may find interesting:
 
 If you wanna interview me for a story on this site, feel free to reach out!
 
-
 ## Get In Touch
 
 If you run into any problems, feel free to [open an issue on GitHub](https://github.com/dmuth/fastapi-httpbin/issues).
 
-Otherwise, you can find me [on the hellscape that is Twitter](https://twitter.com/dmuth),
-[Facebook](https://facebook.com/dmuth), 
-or drop me an email: **doug.muth AT gmail DOT com**.
+Otherwise, you can find me [on BlueSky](https://dmuth.bsky.social), [Facebook](https://facebook.com/dmuth), or drop me an email: **doug.muth AT gmail DOT com**.
 
 {{< bottom-padding >}}
